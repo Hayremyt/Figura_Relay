@@ -32,6 +32,7 @@ public class RelayPackets {
     public static void removePlayer(ServerPlayer player) {
         UUID playerId = player.getUUID();
         playersWithMod.remove(playerId);
+        lastRequestBySender.remove(playerId);
         // Evict their compressed avatar from the cache (when no other online
         // player shares the same hash) so the heap does not mirror the whole
         // figura-avatars/ directory forever. Recompressed on next request.

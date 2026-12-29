@@ -10,6 +10,7 @@ import org.figurarelay.util.FiguraAccess;
 import org.figurarelay.util.LastHashStore;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,7 +85,12 @@ public class RelayTick {
     // Owners whose cache load has already been scheduled (checkAndLoad appends
     // asynchronously via LocalAvatarLoader + the shared Avatar.tasks queue) —
     // prevents duplicate shells when the queue is drained slower than 1 Hz.
-    private static final Set<UUID> pendingCacheLoad = new HashSet<>();
+    // Time-based: a scheduled load may silently fail (truncated cache file —
+    // CacheAvatarLoader.save is async without an atomic rename), so after a
+    // timeout the owner falls through to a server re-request instead of
+    // wedging forever.
+    private static final Map<UUID, Long> pendingCacheLoad = new HashMap<>();
+    private static final long CACHE_LOAD_TIMEOUT_MS = 5000;
 
     /** Called when a data packet for an owner settled (applied or deduped) — unblocks the cache fallback. */
     public static void cacheLoadSettled(UUID ownerId) {
@@ -120,16 +126,34 @@ public class RelayTick {
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
-            // Cache load for this owner already scheduled — wait for it to land.
-            if (!pendingCacheLoad.add(ownerId)) continue;
+
+            // Cache load already scheduled — wait for it to land (bounded).
+            Long since = pendingCacheLoad.get(ownerId);
+            if (since != null && System.currentTimeMillis() - since < CACHE_LOAD_TIMEOUT_MS) continue;
+
+            boolean firstAttempt = since == null;
+            pendingCacheLoad.put(ownerId, System.currentTimeMillis());
 
             boolean found = CacheAvatarLoader.checkAndLoad(lastHash, userData);
             if (found) {
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
-            // No cached file after all — clear the pending flag and request.
+
+            // No cached file — fall through to a server request.
             pendingCacheLoad.remove(ownerId);
+            if (!firstAttempt) {
+                // Timed out waiting for a load that never produced an avatar:
+                // the cache file is broken — delete it so future attempts skip.
+                try {
+                    java.nio.file.Files.deleteIfExists(
+                            org.figuramc.figura.avatar.local.CacheAvatarLoader.getAvatarCacheDirectory()
+                                    .resolve(lastHash + ".nbt"));
+                    FiguraMod.debug("Deleted broken cache avatar \"{}\"", lastHash);
+                } catch (Exception e) {
+                    FiguraMod.debug("Failed to delete broken cache avatar \"{}\"", lastHash);
+                }
+            }
             RelayUpload.getAvatar(userData, ownerId, "", lastHash);
         }
     }
