@@ -129,22 +129,24 @@ public class RelayTick {
 
             // Cache load already scheduled — wait for it to land (bounded).
             Long since = pendingCacheLoad.get(ownerId);
-            if (since != null && System.currentTimeMillis() - since < CACHE_LOAD_TIMEOUT_MS) continue;
-
-            boolean firstAttempt = since == null;
-            pendingCacheLoad.put(ownerId, System.currentTimeMillis());
-
-            boolean found = CacheAvatarLoader.checkAndLoad(lastHash, userData);
-            if (found) {
-                FiguraAccess.fetchedUsers().add(ownerId);
+            if (since == null) {
+                // First attempt: try the local cache. checkAndLoad appends
+                // asynchronously; if the file is broken, the load silently
+                // fails and produces nothing — the timeout branch handles it.
+                pendingCacheLoad.put(ownerId, System.currentTimeMillis());
+                if (CacheAvatarLoader.checkAndLoad(lastHash, userData)) {
+                    FiguraAccess.fetchedUsers().add(ownerId);
+                    continue;
+                }
+                // No cached file — request immediately.
+                pendingCacheLoad.remove(ownerId);
+            } else if (System.currentTimeMillis() - since < CACHE_LOAD_TIMEOUT_MS) {
+                // Waiting for the scheduled load to land.
                 continue;
-            }
-
-            // No cached file — fall through to a server request.
-            pendingCacheLoad.remove(ownerId);
-            if (!firstAttempt) {
-                // Timed out waiting for a load that never produced an avatar:
-                // the cache file is broken — delete it so future attempts skip.
+            } else {
+                // Timed out: the scheduled load never produced an avatar, so
+                // the cache file is broken — purge it and re-request.
+                pendingCacheLoad.remove(ownerId);
                 try {
                     java.nio.file.Files.deleteIfExists(
                             org.figuramc.figura.avatar.local.CacheAvatarLoader.getAvatarCacheDirectory()
