@@ -91,17 +91,10 @@ public class RelayPackets {
     public static void handleRequest(ServerPlayer requester, UUID targetId,
                                       BiConsumer<ServerPlayer, DataPayload> sendData) {
         if (!hasMod(requester)) return;
-        CompoundTag nbt = AvatarStore.load(targetId);
-        if (nbt == null) return;
-        try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            NbtIo.writeCompressed(nbt, baos);
-            byte[] bytes = baos.toByteArray();
-            baos.close();
-            sendData.accept(requester, new DataPayload(targetId, bytes));
-        } catch (Exception e) {
-            RelayMain.LOGGER.error("Relay: failed to send avatar for " + targetId, e);
-        }
+        byte[] bytes = AvatarStore.getCompressed(targetId);
+        if (bytes == null) return;
+        if (bytes.length > RelayConfig.getMaxAvatarSize()) return;
+        sendData.accept(requester, new DataPayload(targetId, bytes));
     }
 
     public static void handleData(ServerPlayer sender, UUID ownerId, byte[] data,

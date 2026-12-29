@@ -62,10 +62,18 @@ public class RelayTick {
 
     /**
      * Fallback in case a hash broadcast was missed: load from local cache
-     * or re-request avatar data from the server.
+     * or re-request avatar data from the server. Runs at most once per
+     * second — the original backend only re-fetched on events, a per-tick
+     * loop here would re-request avatars that are still loading and keep
+     * the client/server busy with a decompress-reparse storm.
      */
+    private static final int CACHE_CHECK_INTERVAL = 20;
+    private static int cacheCheckTimer = 0;
+
     private static void cacheCheck() {
         if (Minecraft.getInstance().level == null) return;
+        if (++cacheCheckTimer < CACHE_CHECK_INTERVAL) return;
+        cacheCheckTimer = 0;
 
         for (Map.Entry<UUID, UserData> entry : FiguraAccess.loadedUsers().entrySet()) {
             UUID ownerId = entry.getKey();

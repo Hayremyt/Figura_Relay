@@ -24,6 +24,9 @@ public class AvatarStore {
     private static Path storagePath;
     private static final Path HASH_FILE = Path.of("figura-player-hashes.json");
     private static final Map<UUID, String> playerHashes = new ConcurrentHashMap<>();
+    // Compressed avatar bytes per hash — compress-once cache. Without it every
+    // avatar request re-compressed the whole NBT on the server thread.
+    private static final Map<String, byte[]> compressedCache = new ConcurrentHashMap<>();
 
     public static void init() {
         storagePath = Path.of("figura-avatars");
@@ -100,6 +103,7 @@ public class AvatarStore {
             }
             if (!stillReferenced) {
                 Path oldFilePath = storagePath.resolve(oldHash + ".nbt");
+                compressedCache.remove(oldHash);
                 try {
                     Files.deleteIfExists(oldFilePath);
                     if (RelayConfig.isLogOperations())
@@ -138,6 +142,40 @@ public class AvatarStore {
         }
     }
 
+    /**
+     * Compressed avatar bytes for a player, for sending over the network.
+     * Compresses once per hash and reuses the result; the cache entry is
+     * dropped whenever that hash's file is removed or replaced.
+     */
+    public static byte[] getCompressed(UUID playerId) {
+        String hash = playerHashes.get(playerId);
+        if (hash == null) return null;
+
+        byte[] cached = compressedCache.get(hash);
+        if (cached != null) return cached;
+
+        Path filePath = storagePath.resolve(hash + ".nbt");
+        if (!Files.exists(filePath)) {
+            RelayMain.LOGGER.warn("Relay: avatar file missing for {} (hash: {})", playerId, hash);
+            return null;
+        }
+
+        try {
+            CompoundTag nbt;
+            try (InputStream is = Files.newInputStream(filePath)) {
+                nbt = NbtIo.readCompressed(is, NbtAccounter.unlimitedHeap());
+            }
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            NbtIo.writeCompressed(nbt, baos);
+            byte[] bytes = baos.toByteArray();
+            compressedCache.put(hash, bytes);
+            return bytes;
+        } catch (IOException e) {
+            RelayMain.LOGGER.error("Relay: failed to read avatar for {}", playerId, e);
+            return null;
+        }
+    }
+
     public static void remove(UUID playerId) {
         String hash = playerHashes.remove(playerId);
         saveHashes();
@@ -147,6 +185,7 @@ public class AvatarStore {
             if (hash.equals(h)) return;
         }
 
+        compressedCache.remove(hash);
         Path filePath = storagePath.resolve(hash + ".nbt");
         try {
             Files.deleteIfExists(filePath);

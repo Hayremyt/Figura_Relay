@@ -32,20 +32,33 @@ public class RelayHandlers {
         UserData userData = FiguraAccess.loadedUsers().computeIfAbsent(ownerId, UserData::new);
 
         String lastHash = LastHashStore.get(ownerId);
-        if (!hash.equals(lastHash) || userData.getMainAvatar() == null) {
-            RelaySender.requestAvatar(ownerId);
-        }
+        // Same hash as ours and the avatar is already (being) loaded — nothing to do.
+        // This is what breaks the old re-request loop: a hash broadcast for an
+        // avatar we already have must never trigger another request.
+        if (hash.equals(lastHash) && userData.getMainAvatar() != null) return;
+        // Otherwise request (rate-limited); if the cooldown ate it, the
+        // cacheCheck fallback (1 Hz) retries later.
+        RelayState.requestAvatar(ownerId);
     }
 
     public static void handleAvatarData(UUID ownerId, byte[] nbtBytes) {
         if (!RelayState.isRelayActive()) return;
 
         try {
+            String hash = Integer.toHexString(java.util.Arrays.hashCode(nbtBytes));
+            // Dedup: same hash as the one already applied — skip re-parsing and
+            // re-creating the Avatar entirely. Without this, a duplicate Data
+            // packet (retry, race with cacheCheck) would re-parse the NBT and
+            // restart the whole Lua runtime for nothing.
+            if (hash.equals(LastHashStore.get(ownerId))) {
+                FiguraAccess.fetchedUsers().add(ownerId);
+                return;
+            }
+
             ByteArrayInputStream bais = new ByteArrayInputStream(nbtBytes);
             CompoundTag nbt = NbtIo.readCompressed(bais, NbtAccounter.unlimitedHeap());
             bais.close();
 
-            String hash = Integer.toHexString(java.util.Arrays.hashCode(nbtBytes));
             FiguraAccess.loadedUsers().computeIfAbsent(ownerId, UserData::new);
             LastHashStore.set(ownerId, hash);
             // Same as clean backend getAvatar: seed the local cache so the
