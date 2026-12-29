@@ -45,7 +45,7 @@ public class RelayHandlers {
         if (!RelayState.isRelayActive()) return;
 
         try {
-            String hash = Integer.toHexString(java.util.Arrays.hashCode(nbtBytes));
+            String hash = FiguraRelay.hash(nbtBytes);
             // Dedup: same hash as the one already applied — skip re-parsing and
             // re-creating the Avatar entirely. Without this, a duplicate Data
             // packet (retry, race with cacheCheck) would re-parse the NBT and

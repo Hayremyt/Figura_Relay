@@ -4,6 +4,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.level.ServerPlayer;
+import org.figurarelay.FiguraRelay;
 import org.figurarelay.net.DataPayload;
 import org.figurarelay.net.HashPayload;
 import org.figurarelay.net.HelloPayload;
@@ -54,8 +55,15 @@ public class RelayPackets {
 
         sendHelloBack.accept(player, new HelloPayload(RelayConfig.getMaxAvatarSize()));
 
+        // Only avatars of currently ONLINE players. Broadcasting every hash in
+        // storage made each joining client fetch (and tick) avatars of everyone
+        // who ever played here.
+        java.util.Set<UUID> online = new java.util.HashSet<>();
+        for (ServerPlayer p : player.getServer().getPlayerList().getPlayers()) {
+            online.add(p.getUUID());
+        }
         AvatarStore.getAllHashes().forEach((ownerId, hash) -> {
-            if (hash != null && !hash.isEmpty()) {
+            if (hash != null && !hash.isEmpty() && online.contains(ownerId)) {
                 sendHash.accept(player, new HashPayload(ownerId, hash));
             }
         });
@@ -110,7 +118,7 @@ public class RelayPackets {
             ByteArrayInputStream bais = new ByteArrayInputStream(data);
             CompoundTag nbt = NbtIo.readCompressed(bais, NbtAccounter.unlimitedHeap());
             bais.close();
-            String hash = Integer.toHexString(java.util.Arrays.hashCode(data));
+            String hash = FiguraRelay.hash(data);
             AvatarStore.save(ownerId, hash, nbt);
             HashPayload payload = new HashPayload(ownerId, hash);
             for (ServerPlayer p : sender.getServer().getPlayerList().getPlayers()) {

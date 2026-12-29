@@ -52,7 +52,15 @@ public class RelayTick {
             }
         }
 
-        SUBSCRIPTIONS.removeAll(unsub);
+        for (UUID uuid : unsub) {
+            // Player left: drop their avatar fully instead of keeping a ghost
+            // that gets re-loaded and ticked forever.
+            SUBSCRIPTIONS.remove(uuid);
+            org.figuramc.figura.avatar.AvatarManager.clearAvatars(uuid);
+            FiguraAccess.fetchedUsers().remove(uuid);
+            LastHashStore.remove(uuid);
+            RelayState.clearRequest(uuid);
+        }
     }
 
     private static void tickPingCounter() {
@@ -85,13 +93,22 @@ public class RelayTick {
             String lastHash = LastHashStore.get(ownerId);
             if (lastHash == null || lastHash.isEmpty()) continue;
 
+            // Already loaded (and this hash is applied) — do not touch the cache.
+            // CacheAvatarLoader.checkAndLoad unconditionally re-parses the cached
+            // NBT and appends a NEW Avatar to UserData.avatars, which never gets
+            // cleared on this path — that was the main memory leak.
+            Avatar mainAvatar = userData.getMainAvatar();
+            if (mainAvatar != null && mainAvatar.loaded && mainAvatar.nbt != null) {
+                FiguraAccess.fetchedUsers().add(ownerId);
+                continue;
+            }
+
             boolean found = CacheAvatarLoader.checkAndLoad(lastHash, userData);
             if (found) {
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
 
-            Avatar mainAvatar = userData.getMainAvatar();
             if (mainAvatar == null || !mainAvatar.loaded || mainAvatar.nbt == null) {
                 RelayUpload.getAvatar(userData, ownerId, "", lastHash);
             }

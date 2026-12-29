@@ -58,7 +58,7 @@ public class RelayUpload {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 NbtIo.writeCompressed(avatar.nbt, baos);
                 byte[] nbtBytes = baos.toByteArray();
-                String hash = Integer.toHexString(java.util.Arrays.hashCode(nbtBytes));
+                String hash = FiguraRelay.hash(nbtBytes);
                 CacheAvatarLoader.save(hash, avatar.nbt);
                 AvatarManager.localUploaded = true;
                 uploadRate.use();
@@ -79,7 +79,7 @@ public class RelayUpload {
                 return;
             }
 
-            String hash = Integer.toHexString(java.util.Arrays.hashCode(nbtBytes));
+            String hash = FiguraRelay.hash(nbtBytes);
             CacheAvatarLoader.save(hash, avatar.nbt);
             AvatarManager.localUploaded = true;
 

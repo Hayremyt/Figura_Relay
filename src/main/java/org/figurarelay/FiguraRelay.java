@@ -20,4 +20,23 @@ public class FiguraRelay {
     public static final String MOD_ID = "figura_relay";
     public static final String MOD_NAME = "Figura Relay";
     public static final Logger LOGGER = LogUtils.getLogger();
+
+    /**
+     * Content hash for avatar dedup, cache files and hash broadcasts.
+     * SHA-256, first 16 hex chars (64 bits) — 32-bit Arrays.hashCode
+     * collided too easily, which silently corrupted cached avatars.
+     */
+    public static String hash(byte[] data) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                sb.append(Character.forDigit((digest[i] >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(digest[i] & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
 }
