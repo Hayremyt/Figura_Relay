@@ -3,6 +3,7 @@ package org.figurarelay.server;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import org.figurarelay.FiguraRelay;
 
 import java.io.File;
 import java.io.IOException;
@@ -51,6 +52,44 @@ public class AvatarStore {
                 hasMapping = true;
                 if (RelayConfig.isLogOperations())
                     RelayMain.LOGGER.debug("Relay: restored {} player hashes", playerHashes.size());
+            }
+
+            // Rehash legacy 8-char hashes (mod 1.0/1.1, 32-bit Arrays.hashCode)
+            // to the current SHA-256 form. Without this every legacy player
+            // triggered one full avatar request per join that clients then
+            // discarded (hash computed over the same bytes differs).
+            if (hasMapping) {
+                int rehashed = 0;
+                for (var entry : new java.util.HashMap<>(playerHashes).entrySet()) {
+                    String oldHash = entry.getValue();
+                    if (oldHash.length() == 16) continue; // already SHA-256 form
+
+                    Path oldFile = storagePath.resolve(oldHash + ".nbt");
+                    if (!Files.exists(oldFile)) continue;
+                    try {
+                        CompoundTag nbt;
+                        try (InputStream is = Files.newInputStream(oldFile)) {
+                            nbt = NbtIo.readCompressed(is, NbtAccounter.unlimitedHeap());
+                        }
+                        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                        NbtIo.writeCompressed(nbt, baos);
+                        byte[] bytes = baos.toByteArray();
+                        String newHash = FiguraRelay.hash(bytes);
+
+                        Files.move(oldFile, storagePath.resolve(newHash + ".nbt"),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        compressedCache.remove(oldHash);
+                        compressedCache.put(newHash, bytes);
+                        playerHashes.put(entry.getKey(), newHash);
+                        rehashed++;
+                    } catch (Exception e) {
+                        RelayMain.LOGGER.error("Relay: failed to rehash legacy avatar {}", oldHash, e);
+                    }
+                }
+                if (rehashed > 0) {
+                    saveHashes();
+                    RelayMain.LOGGER.info("Relay: rehashed {} legacy avatar hashes", rehashed);
+                }
             }
 
             // Garbage-collect orphan avatar files (no player references them anymore).

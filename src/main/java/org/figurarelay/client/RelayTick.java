@@ -93,12 +93,16 @@ public class RelayTick {
             String lastHash = LastHashStore.get(ownerId);
             if (lastHash == null || lastHash.isEmpty()) continue;
 
-            // Already loaded (and this hash is applied) — do not touch the cache.
-            // CacheAvatarLoader.checkAndLoad unconditionally re-parses the cached
-            // NBT and appends a NEW Avatar to UserData.avatars, which never gets
-            // cleared on this path — that was the main memory leak.
+            // Any avatar already in the queue (loaded, still loading, or a
+            // bounded broken shell) means this hash was raised before — do not
+            // touch the cache. CacheAvatarLoader.checkAndLoad unconditionally
+            // appends a NEW Avatar to UserData.avatars, which never gets
+            // cleared on this path: for a broken avatar that was +1 shell per
+            // second, for a still-loading avatar a duplicate shell per join.
+            // Legit reloads go through handleAvatarData -> setAvatar, which
+            // clears the queue itself.
             Avatar mainAvatar = userData.getMainAvatar();
-            if (mainAvatar != null && mainAvatar.loaded && mainAvatar.nbt != null) {
+            if (mainAvatar != null) {
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
@@ -109,9 +113,7 @@ public class RelayTick {
                 continue;
             }
 
-            if (mainAvatar == null || !mainAvatar.loaded || mainAvatar.nbt == null) {
-                RelayUpload.getAvatar(userData, ownerId, "", lastHash);
-            }
+            RelayUpload.getAvatar(userData, ownerId, "", lastHash);
         }
     }
 }
