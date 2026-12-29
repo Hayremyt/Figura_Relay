@@ -79,7 +79,6 @@ public class AvatarStore {
                         Files.move(oldFile, storagePath.resolve(newHash + ".nbt"),
                                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         compressedCache.remove(oldHash);
-                        compressedCache.put(newHash, bytes);
                         playerHashes.put(entry.getKey(), newHash);
                         rehashed++;
                     } catch (Exception e) {

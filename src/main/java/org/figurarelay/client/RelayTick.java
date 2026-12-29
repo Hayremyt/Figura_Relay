@@ -38,6 +38,7 @@ public class RelayTick {
             if (!SUBSCRIPTIONS.isEmpty()) {
                 SUBSCRIPTIONS.clear();
             }
+            pendingCacheLoad.clear();
             org.figurarelay.client.RelayState.onDisconnect();
             return;
         }
@@ -61,6 +62,7 @@ public class RelayTick {
             org.figuramc.figura.avatar.AvatarManager.clearAvatars(uuid);
             FiguraAccess.fetchedUsers().remove(uuid);
             LastHashStore.remove(uuid);
+            pendingCacheLoad.remove(uuid);
             RelayState.clearRequest(uuid);
         }
     }
@@ -83,6 +85,11 @@ public class RelayTick {
     // asynchronously via LocalAvatarLoader + the shared Avatar.tasks queue) —
     // prevents duplicate shells when the queue is drained slower than 1 Hz.
     private static final Set<UUID> pendingCacheLoad = new HashSet<>();
+
+    /** Called when a data packet for an owner settled (applied or deduped) — unblocks the cache fallback. */
+    public static void cacheLoadSettled(UUID ownerId) {
+        pendingCacheLoad.remove(ownerId);
+    }
 
     private static void cacheCheck() {
         if (Minecraft.getInstance().level == null) return;

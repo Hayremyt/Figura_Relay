@@ -110,9 +110,29 @@ public class RelayPackets {
         }
     }
 
+    // Rate limit for avatar requests, per sender (protects the relay from a
+    // misbehaving client pulling the whole storage over and over).
+    private static final java.util.Map<UUID, Long> lastRequestBySender = new ConcurrentHashMap<>();
+    private static final long REQUEST_COOLDOWN_MS = 1000;
+
     public static void handleRequest(ServerPlayer requester, UUID targetId,
                                       BiConsumer<ServerPlayer, DataPayload> sendData) {
         if (!hasMod(requester)) return;
+        // Offline avatars stay offline: serving them would (a) waste bandwidth
+        // on UUID probing and (b) pin every probed avatar in compressedCache
+        // with no logout event to ever evict it.
+        boolean targetOnline = false;
+        for (ServerPlayer p : requester.getServer().getPlayerList().getPlayers()) {
+            if (p.getUUID().equals(targetId)) { targetOnline = true; break; }
+        }
+        if (!targetOnline) return;
+
+        UUID senderId = requester.getUUID();
+        long now = System.currentTimeMillis();
+        Long last = lastRequestBySender.get(senderId);
+        if (last != null && now - last < REQUEST_COOLDOWN_MS) return;
+        lastRequestBySender.put(senderId, now);
+
         byte[] bytes = AvatarStore.getCompressed(targetId);
         if (bytes == null) return;
         if (bytes.length > RelayConfig.getMaxAvatarSize()) return;

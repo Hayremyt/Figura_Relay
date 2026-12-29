@@ -51,6 +51,9 @@ public class RelayHandlers {
             // packet (retry, race with cacheCheck) would re-parse the NBT and
             // restart the whole Lua runtime for nothing.
             if (hash.equals(LastHashStore.get(ownerId))) {
+                // The hash is now backed by a real avatar (or the dedup race
+                // resolved): unblock the cacheCheck fallback for this owner.
+                RelayTick.cacheLoadSettled(ownerId);
                 FiguraAccess.fetchedUsers().add(ownerId);
                 return;
             }
@@ -66,6 +69,7 @@ public class RelayHandlers {
             org.figuramc.figura.avatar.local.CacheAvatarLoader.save(hash, nbt);
 
             AvatarManager.setAvatar(ownerId, nbt);
+            RelayTick.cacheLoadSettled(ownerId);
             FiguraAccess.fetchedUsers().add(ownerId);
         } catch (Exception e) {
             FiguraRelay.LOGGER.error("Relay: failed to load avatar for " + ownerId, e);
