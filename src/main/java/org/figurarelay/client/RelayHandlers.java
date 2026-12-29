@@ -50,12 +50,22 @@ public class RelayHandlers {
             // re-creating the Avatar entirely. Without this, a duplicate Data
             // packet (retry, race with cacheCheck) would re-parse the NBT and
             // restart the whole Lua runtime for nothing.
+            //
+            // The hash alone is not enough: recovery paths (broken cache file
+            // purge, wardrobe reload -> clearAvatars) clear the avatar queue
+            // but keep LastHashStore. Deduping there would discard the recovery
+            // packet forever — so dedup only applies when the avatar is
+            // actually standing in the queue. Safe against duplicate packets:
+            // setAvatar appends synchronously on the packet thread, so by the
+            // time a second packet arrives mainAvatar != null already holds.
             if (hash.equals(LastHashStore.get(ownerId))) {
-                // The hash is now backed by a real avatar (or the dedup race
-                // resolved): unblock the cacheCheck fallback for this owner.
-                RelayTick.cacheLoadSettled(ownerId);
-                FiguraAccess.fetchedUsers().add(ownerId);
-                return;
+                UserData ud = FiguraAccess.loadedUsers().get(ownerId);
+                if (ud != null && ud.getMainAvatar() != null) {
+                    RelayTick.cacheLoadSettled(ownerId);
+                    FiguraAccess.fetchedUsers().add(ownerId);
+                    return;
+                }
+                // Hash known but avatar missing (recovery) — fall through and apply.
             }
 
             ByteArrayInputStream bais = new ByteArrayInputStream(nbtBytes);
