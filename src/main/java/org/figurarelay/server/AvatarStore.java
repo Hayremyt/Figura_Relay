@@ -246,4 +246,9 @@ public class AvatarStore {
     public static Path getStoragePath() {
         return storagePath;
     }
+
+    /** Drops the compressed bytes for a hash from the memory cache (disk file is kept). */
+    public static void evictCompressed(String hash) {
+        if (hash != null) compressedCache.remove(hash);
+    }
 }

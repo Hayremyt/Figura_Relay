@@ -74,7 +74,7 @@ public class FiguraRelayFabric implements ModInitializer {
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                RelayPackets.removePlayer(handler.getPlayer().getUUID()));
+                RelayPackets.removePlayer(handler.getPlayer()));
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> RelayMain.init());
 

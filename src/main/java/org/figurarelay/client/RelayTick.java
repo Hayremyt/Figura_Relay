@@ -10,8 +10,10 @@ import org.figurarelay.util.FiguraAccess;
 import org.figurarelay.util.LastHashStore;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -77,6 +79,10 @@ public class RelayTick {
      */
     private static final int CACHE_CHECK_INTERVAL = 20;
     private static int cacheCheckTimer = 0;
+    // Owners whose cache load has already been scheduled (checkAndLoad appends
+    // asynchronously via LocalAvatarLoader + the shared Avatar.tasks queue) —
+    // prevents duplicate shells when the queue is drained slower than 1 Hz.
+    private static final Set<UUID> pendingCacheLoad = new HashSet<>();
 
     private static void cacheCheck() {
         if (Minecraft.getInstance().level == null) return;
@@ -103,16 +109,20 @@ public class RelayTick {
             // clears the queue itself.
             Avatar mainAvatar = userData.getMainAvatar();
             if (mainAvatar != null) {
+                pendingCacheLoad.remove(ownerId);
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
+            // Cache load for this owner already scheduled — wait for it to land.
+            if (!pendingCacheLoad.add(ownerId)) continue;
 
             boolean found = CacheAvatarLoader.checkAndLoad(lastHash, userData);
             if (found) {
                 FiguraAccess.fetchedUsers().add(ownerId);
                 continue;
             }
-
+            // No cached file after all — clear the pending flag and request.
+            pendingCacheLoad.remove(ownerId);
             RelayUpload.getAvatar(userData, ownerId, "", lastHash);
         }
     }

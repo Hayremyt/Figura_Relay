@@ -29,8 +29,22 @@ public class RelayPackets {
         return playersWithMod.contains(player.getUUID());
     }
 
-    public static void removePlayer(UUID playerId) {
+    public static void removePlayer(ServerPlayer player) {
+        UUID playerId = player.getUUID();
         playersWithMod.remove(playerId);
+        // Evict their compressed avatar from the cache (when no other online
+        // player shares the same hash) so the heap does not mirror the whole
+        // figura-avatars/ directory forever. Recompressed on next request.
+        String hash = AvatarStore.getPlayerHash(playerId);
+        if (hash != null && !hash.isEmpty()) {
+            boolean shared = false;
+            for (ServerPlayer p : player.getServer().getPlayerList().getPlayers()) {
+                if (p.getUUID().equals(playerId)) continue;
+                String h = AvatarStore.getPlayerHash(p.getUUID());
+                if (hash.equals(h)) { shared = true; break; }
+            }
+            if (!shared) AvatarStore.evictCompressed(hash);
+        }
     }
 
     public static void unbanPlayer(UUID playerId) {

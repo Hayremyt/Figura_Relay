@@ -85,7 +85,7 @@ public class FiguraRelayNeoForge {
                 RelayCommands.register(event.getDispatcher(), FiguraRelayNeoForge::sendTo));
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player) {
-                RelayPackets.removePlayer(player.getUUID());
+                RelayPackets.removePlayer(player);
             }
         });
 

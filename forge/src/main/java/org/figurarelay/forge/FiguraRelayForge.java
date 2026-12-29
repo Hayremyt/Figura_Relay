@@ -57,7 +57,7 @@ public class FiguraRelayForge {
                         S2C.send(payload, PacketDistributor.PLAYER.with(p))));
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) {
-                RelayPackets.removePlayer(player.getUUID());
+                RelayPackets.removePlayer(player);
             }
         });
 
